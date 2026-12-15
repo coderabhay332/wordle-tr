@@ -13,6 +13,7 @@ import '../theme/app_theme.dart';
 import '../widgets/board_widget.dart';
 import '../widgets/booster_bar.dart';
 import '../widgets/coin_display.dart';
+import '../widgets/cross_grid.dart';
 import '../widgets/keyboard_widget.dart';
 import '../widgets/screen_header.dart';
 import '../widgets/win_overlay.dart';
@@ -149,6 +150,20 @@ class _GameScreenState extends State<GameScreen> {
                     ],
                   ),
                   if (game.mode == GameMode.wordFever) _FeverTimer(game: game),
+                  if (game.mode == GameMode.cross && game.crossPuzzle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: CrossGrid(
+                        puzzle: game.crossPuzzle!,
+                        activeIndex: game.crossIndex,
+                        solvedCurrent: game.status == GameStatus.won,
+                      ),
+                    ),
+                  if (game.mode == GameMode.story)
+                    _ModeChip(text: context.s.levelLabel(game.storyLevel + 1)),
+                  if (game.mode == GameMode.event && game.event != null)
+                    _ModeChip(
+                        text: '${game.event!.emoji}  ${context.s.eventDayLabel(game.eventDay + 1)}'),
                   const SizedBox(height: 8),
                   const Expanded(
                     child: Padding(
@@ -157,14 +172,16 @@ class _GameScreenState extends State<GameScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  if (game.isFinished)
+                  if (game.crossAdvancing)
+                    const SizedBox(height: 56)
+                  else if (game.isFinished)
                     _FinishedBar(
                       onShowResult: game.showOverlay,
                     )
                   else
                     BoosterBar(
                       coins: game.coins,
-                      enabled: game.canAct,
+                      enabled: game.canAct && game.boostersAllowed,
                       skipEnabled: game.canSkip,
                       onHint: controller.hint,
                       onDart: controller.dart,
@@ -203,7 +220,7 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
               ),
-              if (game.hasActiveGame && game.isFinished)
+              if (game.hasActiveGame && game.isFinished && !game.crossAdvancing)
                 Positioned.fill(
                   child: WinOverlay(
                     visible: game.overlayVisible,
@@ -263,6 +280,32 @@ class _FeverTimer extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Small pill under the header that says where you are (stop, door).
+class _ModeChip extends StatelessWidget {
+  const _ModeChip({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(text,
+            style: Theme.of(context)
+                .textTheme
+                .titleSmall!
+                .copyWith(fontWeight: FontWeight.w900)),
       ),
     );
   }

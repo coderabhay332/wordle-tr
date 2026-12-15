@@ -49,6 +49,33 @@ class SaveManager {
   Future<void> setLanguage(AppLanguage v) =>
       _prefs.setString('language', v == AppLanguage.english ? 'english' : 'turkish');
 
+  bool get haptics => _prefs.getBool('haptics') ?? true;
+  Future<void> setHaptics(bool v) => _prefs.setBool('haptics', v);
+
+  bool get onboarded => _prefs.getBool('onboarded') ?? false;
+  Future<void> setOnboarded(bool v) => _prefs.setBool('onboarded', v);
+
+  // Story: highest unlocked level (0-based) and retries on that level.
+  int get storyProgress => _prefs.getInt('storyProgress') ?? 0;
+  Future<void> setStoryProgress(int v) => _prefs.setInt('storyProgress', v);
+  int get storyRetry => _prefs.getInt('storyRetry') ?? 0;
+  Future<void> setStoryRetry(int v) => _prefs.setInt('storyRetry', v);
+
+  /// Keyed puzzle records for events and the secret word
+  /// (e.g. `event_yilbasi-2026_12`, `secret_2026-12-13`).
+  DailyData? loadRecord(String key) {
+    final s = _prefs.getString('rec_$key');
+    if (s == null) return null;
+    try {
+      return DailyData.decode(s);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveRecord(String key, DailyData data) =>
+      _prefs.setString('rec_$key', data.encode());
+
   // Coins
   int? get coins => _prefs.getInt('coins');
   Future<void> setCoins(int v) => _prefs.setInt('coins', v);

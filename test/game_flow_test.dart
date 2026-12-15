@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wordle_tr/core/models.dart';
+import 'package:wordle_tr/core/strings.dart';
 import 'package:wordle_tr/data/nakama_service.dart';
 import 'package:wordle_tr/data/save_manager.dart';
 import 'package:wordle_tr/data/word_repository.dart';
@@ -10,7 +11,7 @@ import 'package:wordle_tr/game/game_state.dart';
 import 'package:wordle_tr/main.dart';
 
 Future<GameState> makeState({bool hard = false}) async {
-  SharedPreferences.setMockInitialValues({'hardMode': hard});
+  SharedPreferences.setMockInitialValues({'hardMode': hard, 'onboarded': true});
   final save = SaveManager(await SharedPreferences.getInstance());
   final repo = WordRepository(['kalem', 'masal', 'kitap', 'bahar']);
   final game = GameState(repo: repo, save: save);
@@ -54,8 +55,9 @@ void main() {
     g.completeReveal();
     expect(g.status, GameStatus.won);
     expect(g.keyStates['A'], LetterState.correct);
-    expect(g.shareText(), startsWith('Wordle TR 2/6\n\n'));
-    expect(g.shareText(), endsWith('#WordleTR'));
+    final app = S.of(g.language).appTitle;
+    expect(g.shareText(), startsWith('$app · Arkadaşlarla 2/6\n\n'));
+    expect(g.shareText(), endsWith('#${app.replaceAll(' ', '')}'));
   });
 
   test('economy: hint, dart, coin cap', () async {

@@ -119,11 +119,25 @@ class _Panel extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final bottom = MediaQuery.of(context).padding.bottom;
     final showCoins = widget.mode != GameMode.friends;
-    final nextLabel = widget.mode == GameMode.daily
-        ? s.backToCalendar
-        : widget.mode == GameMode.friends
-            ? s.backToMenu
-            : s.nextWordButton;
+    final String nextLabel;
+    switch (widget.mode) {
+      case GameMode.daily:
+      case GameMode.event:
+        nextLabel = s.backToCalendar;
+        break;
+      case GameMode.friends:
+      case GameMode.secret:
+        nextLabel = s.backToMenu;
+        break;
+      case GameMode.story:
+        nextLabel = widget.won ? s.nextLevelButton : s.tryAgainButton;
+        break;
+      case GameMode.classic:
+      case GameMode.wordFever:
+      case GameMode.cross:
+        nextLabel = s.nextWordButton;
+        break;
+    }
     return Container(
       width: double.infinity,
       height: height,

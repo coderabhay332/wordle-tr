@@ -50,6 +50,19 @@ class SettingsScreen extends StatelessWidget {
                 value: game.colorBlind,
                 onChanged: game.setColorBlind,
               ),
+              _SettingRow(
+                title: s.hapticsTitle,
+                subtitle: s.hapticsSubtitle,
+                value: game.haptics,
+                onChanged: game.setHaptics,
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                title: Text(s.howToPlay,
+                    style: text.titleMedium!.copyWith(fontWeight: FontWeight.w800)),
+                trailing: Icon(Icons.play_circle_outline_rounded, color: c.text),
+                onTap: () => Navigator.of(context).pushNamed('/how-to-play'),
+              ),
               _LanguageRow(
                 current: game.language,
                 onChanged: game.setLanguage,

@@ -32,11 +32,25 @@ class GameController {
       case GameMode.wordFever:
         await game.startFever();
         return true;
+      case GameMode.story:
+        // Won: on to the next stop. Lost: same stop, fresh word.
+        final level = game.status == GameStatus.won
+            ? game.storyLevel + 1
+            : game.storyLevel;
+        return game.startStory(level);
+      case GameMode.cross:
+        return game.startCross();
       case GameMode.daily:
       case GameMode.friends:
+      case GameMode.event:
+      case GameMode.secret:
         return false;
     }
   }
+
+  bool startStory(int level) => game.startStory(level);
+  bool startCross() => game.startCross();
+  bool startSecret() => game.startSecret();
 
   void leave() => game.leaveGame();
 

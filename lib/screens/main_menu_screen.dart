@@ -3,7 +3,10 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 
 import '../core/constants.dart';
+import '../core/events.dart';
 import '../core/models.dart';
+import '../core/seeded.dart';
+import '../core/story.dart';
 import '../core/strings.dart';
 import '../core/turkish_utils.dart';
 import '../game/game_controller.dart';
@@ -127,9 +130,25 @@ class _HomeTab extends StatelessWidget {
       case GameMode.wordFever:
         await controller.startFever();
         break;
+      case GameMode.story:
+        navigator.pushNamed('/story');
+        return;
+      case GameMode.event:
+        navigator.pushNamed('/event');
+        return;
+      case GameMode.cross:
+        if (!controller.startCross()) return;
+        break;
+      case GameMode.secret:
+        if (!game.isUnlocked(GameMode.secret)) {
+          final unlocked = await _askUnlock(context, GameMode.secret);
+          if (!unlocked) return;
+        }
+        if (!controller.startSecret()) return;
+        break;
       case GameMode.friends:
         if (!game.isUnlocked(GameMode.friends)) {
-          final unlocked = await _askUnlock(context);
+          final unlocked = await _askUnlock(context, GameMode.friends);
           if (!unlocked) return;
         }
         if (!context.mounted) return;
@@ -141,13 +160,13 @@ class _HomeTab extends StatelessWidget {
     navigator.pushNamed('/game');
   }
 
-  Future<bool> _askUnlock(BuildContext context) async {
+  Future<bool> _askUnlock(BuildContext context, GameMode mode) async {
     final game = context.read<GameState>();
     final s = S.of(game.language);
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(s.modeFriends),
+        title: Text(s.modeTitle(mode)),
         content: Row(
           children: [
             const CoinIcon(size: 22),
@@ -161,7 +180,7 @@ class _HomeTab extends StatelessWidget {
               child: Text(s.cancelButton)),
           TextButton(
             onPressed: () {
-              if (game.unlockMode(GameMode.friends)) {
+              if (game.unlockMode(mode)) {
                 Navigator.pop(ctx, true);
               } else {
                 Navigator.pop(ctx, false);
@@ -226,7 +245,36 @@ class _HomeTab extends StatelessWidget {
     final game = context.watch<GameState>();
     final s = context.s;
     final c = context.colors;
+    final now = DateTime.now();
+    final event = activeEvent(now);
+    final upcoming = nextEvent(now);
+    String eventSubtitle() {
+      if (event != null) {
+        var open = 0;
+        for (var i = 0; i < event.days; i++) {
+          if (event.isDoorOpen(i, now) && game.eventDayStatus(event, i) == null) open++;
+        }
+        return '${event.name(game.language)} · ${s.eventDoorsLeft(open)}';
+      }
+      if (upcoming != null) {
+        return s.eventComing(
+            upcoming.name(game.language), calendarDaysBetween(now, upcoming.start));
+      }
+      return s.noEvent;
+    }
+
+    final secretLocked = !game.isUnlocked(GameMode.secret);
+    final secretPlayed = !secretLocked && game.secretStatusToday != null &&
+        game.secretStatusToday != DailyStatus.hasProgress;
+    final eventCard = _ModeCardData(
+      mode: GameMode.event,
+      title: event == null ? s.modeEvent : '${event.emoji}  ${s.modeEvent}',
+      subtitle: eventSubtitle(),
+      icon: Icons.celebration_rounded,
+      colors: [c.inWord, c.inWord, c.correct, c.inWord, c.correct],
+    );
     final cards = <_ModeCardData>[
+      if (event != null) eventCard,
       _ModeCardData(
         mode: GameMode.classic,
         title: s.modeClassic,
@@ -258,7 +306,44 @@ class _HomeTab extends StatelessWidget {
         colors: [c.correct, c.wrong, c.wrong, c.inWord, c.wrong],
         locked: !game.isUnlocked(GameMode.friends),
       ),
+      _ModeCardData(
+        mode: GameMode.story,
+        title: s.modeStory,
+        subtitle: s.storySubtitle(
+            game.storyProgress.clamp(0, storyTotalLevels), storyTotalLevels),
+        icon: Icons.map_rounded,
+        colors: [c.correct, c.correct, c.inWord, c.wrong, c.correct],
+      ),
+      _ModeCardData(
+        mode: GameMode.cross,
+        title: s.modeCross,
+        subtitle: s.crossSubtitle,
+        icon: Icons.grid_4x4_rounded,
+        colors: [c.wrong, c.correct, c.wrong, c.correct, c.correct],
+      ),
+      _ModeCardData(
+        mode: GameMode.secret,
+        title: s.modeSecret,
+        subtitle: secretLocked
+            ? s.friendsLocked(GameConstants.modeUnlockCost)
+            : secretPlayed
+                ? s.secretDoneToday
+                : s.secretSubtitle(secretMaxAttempts),
+        icon: Icons.visibility_off_rounded,
+        colors: [c.wrong, c.wrong, c.inWord, c.wrong, c.wrong],
+        locked: secretLocked,
+      ),
+      if (event == null) eventCard,
     ];
+    // Live event first, then daily habits, then the bigger modes; an idle
+    // event card sinks to the bottom.
+    const order = [
+      GameMode.event, GameMode.daily, GameMode.story, GameMode.classic,
+      GameMode.cross, GameMode.wordFever, GameMode.secret, GameMode.friends,
+    ];
+    int rank(GameMode m) =>
+        m == GameMode.event && event == null ? order.length : order.indexOf(m);
+    cards.sort((a, b) => rank(a.mode).compareTo(rank(b.mode)));
     return Column(
       children: [
         ScreenHeader(

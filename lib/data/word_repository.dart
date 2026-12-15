@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../core/constants.dart';
 import '../core/models.dart';
+import '../core/seeded.dart';
 import '../core/turkish_utils.dart';
 
 class WordRepository {
@@ -55,19 +56,9 @@ class WordRepository {
               GameConstants.dailyEpoch.month, GameConstants.dailyEpoch.day))
           .inDays;
 
-  /// Deterministic LCG shuffle (a=1664525, c=1013904223, modulo 2^32).
-  static List<T> lcgShuffle<T>(List<T> input, int seed) {
-    final list = List<T>.from(input);
-    var state = seed & 0xFFFFFFFF;
-    for (var i = list.length - 1; i > 0; i--) {
-      state = (1664525 * state + 1013904223) & 0xFFFFFFFF;
-      final j = (state >> 8) % (i + 1);
-      final tmp = list[i];
-      list[i] = list[j];
-      list[j] = tmp;
-    }
-    return list;
-  }
+  /// Deterministic shuffle; see core/seeded.dart.
+  static List<T> lcgShuffle<T>(List<T> input, int seed) =>
+      seededShuffle(input, seed);
 
   /// Same word for every user on the same calendar day.
   String getDailyWord(DateTime date) {

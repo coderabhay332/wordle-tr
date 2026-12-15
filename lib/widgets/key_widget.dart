@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/constants.dart';
+import '../core/haptics.dart';
 import '../core/models.dart';
 import '../theme/app_theme.dart';
 
@@ -43,6 +44,7 @@ class _KeyWidgetState extends State<KeyWidget>
   }
 
   void _press() {
+    Haptics.key();
     _controller.forward(from: 0);
     widget.onPressed(widget.label);
   }

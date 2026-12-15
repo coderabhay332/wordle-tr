@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// Game rules, economy values, colors and animation durations.
-/// Values come from the reverse engineering of com.vottzapps.wordle.
+/// Tuned for this game; adjust freely after looking at retention data.
 class GameConstants {
   GameConstants._();
 

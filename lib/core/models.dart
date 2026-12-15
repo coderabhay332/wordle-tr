@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-/// Letter states. Numeric values come from the original app.
+/// Letter states. Numeric values are what we persist in save files.
 enum LetterState {
   correct(0),
   inWord(1),
@@ -71,13 +71,13 @@ class KeyState {
 
 enum AppLanguage { turkish, english }
 
-enum GameMode { classic, daily, wordFever, friends }
+enum GameMode { classic, daily, wordFever, friends, story, event, secret, cross }
 
 enum GameStatus { playing, won, lost }
 
 enum DailyStatus { completed, lost, hasProgress, unavailable, currentDay, available }
 
-/// Mirrors SixGuesses.Progress from the original app.
+/// Snapshot of a game in progress, saved so the player can resume.
 class GameProgress {
   const GameProgress({
     required this.word,
@@ -257,6 +257,14 @@ extension GameModeText on GameMode {
         return 'Sözcük Ateşi';
       case GameMode.friends:
         return 'Arkadaşlarla';
+      case GameMode.story:
+        return 'Hikâye';
+      case GameMode.event:
+        return 'Etkinlik';
+      case GameMode.secret:
+        return 'Gizli Kelime';
+      case GameMode.cross:
+        return 'Çapraz';
     }
   }
 }

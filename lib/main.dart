@@ -2,15 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'core/haptics.dart';
 import 'data/nakama_service.dart';
 import 'data/save_manager.dart';
 import 'data/word_repository.dart';
 import 'game/game_controller.dart';
 import 'game/game_state.dart';
 import 'screens/game_screen.dart';
+import 'screens/event_screen.dart';
 import 'screens/main_menu_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/shop_screen.dart';
+import 'screens/story_screen.dart';
+import 'core/strings.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -22,6 +27,7 @@ Future<void> main() async {
   final repo = await WordRepository.load(language: save.language);
   final game = GameState(repo: repo, save: save);
   await game.init();
+  game.onHaptic = Haptics.play;
   final nakama = MockNakamaService(save);
 
   runApp(WordleApp(game: game, nakama: nakama));
@@ -42,17 +48,21 @@ class WordleApp extends StatelessWidget {
       ],
       child: Consumer<GameState>(
         builder: (context, state, _) {
+          Haptics.enabled = state.haptics;
           final theme =
               AppTheme.build(dark: state.darkMode, colorBlind: state.colorBlind);
           return MaterialApp(
-            title: 'Wordle TR',
+            title: S.of(state.language).appTitle,
             debugShowCheckedModeBanner: false,
             theme: theme,
             builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
               value: AppTheme.overlayStyle(state.darkMode),
               child: child!,
             ),
-            initialRoute: '/',
+            initialRoute: state.onboarded ? '/' : '/onboarding',
+            // Only the requested screen. The default would also build '/'
+            // underneath the tutorial, and its reward popup would cover it.
+            onGenerateInitialRoutes: (name) => [_route(RouteSettings(name: name))],
             onGenerateRoute: _route,
           );
         },
@@ -64,6 +74,17 @@ class WordleApp extends StatelessWidget {
     switch (settings.name) {
       case '/game':
         return _slide(settings, const GameScreen());
+      case '/onboarding':
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const OnboardingScreen(),
+        );
+      case '/how-to-play':
+        return _slide(settings, const OnboardingScreen(replay: true));
+      case '/story':
+        return _slide(settings, const StoryScreen());
+      case '/event':
+        return _slide(settings, const EventScreen());
       case '/shop':
         return _slide(settings, const ShopScreen());
       case '/settings':

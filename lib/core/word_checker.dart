@@ -1,8 +1,9 @@
 import 'models.dart';
 import 'strings.dart';
 
-/// Two-pass CheckLetters from the original app. Inputs are uppercased
-/// internally with Turkish rules by callers; here they are compared as given.
+/// Scores a guess in two passes: exact matches first, then letters that are
+/// elsewhere in the word, so repeated letters are never over-counted.
+/// Callers uppercase with Turkish rules; here letters are compared as given.
 List<LetterResult> checkWord(String guess, String answer) {
   final g = guess.split('');
   final pool = answer.split('');

@@ -146,6 +146,67 @@ class S {
       _en ? 'Hard mode: guess must contain $letter'
           : 'Zor mod ihlali: Tahmin $letter içermeli';
 
+  // ── New modes ──────────────────────────────────────────────────────────────
+  String get modeStory => _en ? 'Journey' : 'Yolculuk';
+  String storySubtitle(int done, int total) =>
+      _en ? 'Across Türkiye · $done/$total' : 'Türkiye turu · $done/$total';
+  String get modeEvent => _en ? 'Event' : 'Etkinlik';
+  String eventDoorsLeft(int open) =>
+      _en ? '$open doors waiting' : '$open kapı seni bekliyor';
+  String eventComing(String name, int days) =>
+      _en ? '$name starts in $days days' : '$name $days gün sonra başlıyor';
+  String get noEvent => _en ? 'No event right now' : 'Şu an etkinlik yok';
+  String get modeSecret => _en ? 'Secret Word' : 'Gizli Kelime';
+  String secretSubtitle(int tries) =>
+      _en ? 'Once a day · only $tries tries' : 'Günde bir · sadece $tries deneme';
+  String get secretDoneToday =>
+      _en ? 'Come back tomorrow' : 'Yarın yeni gizli kelime';
+  String get modeCross => _en ? 'Crossword' : 'Çapraz';
+  String get crossSubtitle =>
+      _en ? 'Three words that share letters' : 'Harf paylaşan üç kelime';
+  String crossProgress(int i, int n) =>
+      _en ? 'Word ${i + 1} of $n' : '$n kelimeden ${i + 1}.';
+  String get crossNextWord =>
+      _en ? 'Nice! The shared letter is yours.' : 'Güzel! Ortak harf senin.';
+  String get noBoosters => _en ? 'No boosters in this mode' : 'Bu modda yardım yok';
+
+  // Story screen
+  String get storyTitle => _en ? 'Journey' : 'Yolculuk';
+  String levelLabel(int n) => _en ? 'Level $n' : '$n. durak';
+  String get storyLocked => _en ? 'Finish the previous stop first' : 'Önce önceki durağı bitir';
+  String get storyComplete =>
+      _en ? 'You crossed the whole country!' : 'Bütün ülkeyi gezdin!';
+  String chapterBonus(int coins) =>
+      _en ? 'City complete! +$coins coins' : 'Şehir tamam! +$coins coin';
+  String get nextLevelButton => _en ? 'Next Stop' : 'Sonraki Durak';
+  String get tryAgainButton => _en ? 'Try Again' : 'Tekrar Dene';
+
+  // Event screen
+  String eventDayLabel(int n) => _en ? 'Day $n' : '$n. gün';
+  String get doorLocked => _en ? 'This door opens later' : 'Bu kapı daha açılmadı';
+  String eventCollected(int won, int total) =>
+      _en ? '$won of $total collected' : '$total kapıdan $won tanesi toplandı';
+
+  // Onboarding
+  String get onbSkip => _en ? 'Skip' : 'Geç';
+  String get onbTitle => _en ? 'Find the word in 6 tries' : 'Kelimeyi 6 denemede bul';
+  String get onbIntro =>
+      _en ? 'Let’s play one together. Tap Try.' : 'Birlikte bir tane çözelim. Dene’ye dokun.';
+  String get onbTry => _en ? 'Try' : 'Dene';
+  String get onbGreen =>
+      _en ? 'Green means right letter, right spot.' : 'Yeşil: harf doğru, yeri de doğru.';
+  String get onbYellow =>
+      _en ? 'Yellow means it’s in the word, just somewhere else.'
+          : 'Sarı: harf kelimede var ama başka yerde.';
+  String get onbGray =>
+      _en ? 'Gray letters aren’t in the word at all.' : 'Gri: bu harf kelimede hiç yok.';
+  String get onbWin => _en ? 'That’s it. You’ve got it.' : 'İşte bu. Kaptın işi.';
+  String get onbPlay => _en ? 'Let’s play' : 'Hadi oynayalım';
+  String get howToPlay => _en ? 'How to play' : 'Nasıl oynanır?';
+  String get hapticsTitle => _en ? 'Vibration' : 'Titreşim';
+  String get hapticsSubtitle =>
+      _en ? 'Feel taps, mistakes and wins' : 'Dokunuşu, hatayı ve galibiyeti hisset';
+
   // ── Month names ────────────────────────────────────────────────────────────
   List<String> get monthNames => _en
       ? ['January','February','March','April','May','June',
@@ -162,6 +223,10 @@ class S {
       case GameMode.daily: return modeDaily;
       case GameMode.wordFever: return modeWordFever;
       case GameMode.friends: return modeFriends;
+      case GameMode.story: return modeStory;
+      case GameMode.event: return modeEvent;
+      case GameMode.secret: return modeSecret;
+      case GameMode.cross: return modeCross;
     }
   }
 }

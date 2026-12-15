@@ -4,6 +4,9 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../core/constants.dart';
+import '../core/crossword.dart';
+import '../core/events.dart';
+import '../core/story.dart';
 import '../core/models.dart';
 import '../core/turkish_utils.dart';
 import '../core/strings.dart';
@@ -12,6 +15,10 @@ import '../data/save_manager.dart';
 import '../data/word_repository.dart';
 
 enum BoosterResult { done, notEnoughCoins, unavailable }
+
+/// Moments that deserve a physical response. The UI layer maps these to
+/// platform haptics; tests leave [GameState.onHaptic] null.
+enum HapticEvent { reveal, invalid, win, lose }
 
 /// Main provider: settings, coins, stats and the board of the current game.
 class GameState extends ChangeNotifier {
@@ -28,6 +35,9 @@ class GameState extends ChangeNotifier {
   final DateTime Function() _now;
   final Random _random;
 
+  /// Set by main.dart to the platform haptics bridge.
+  void Function(HapticEvent event)? onHaptic;
+
   // ---- Persistent player data -------------------------------------------
   bool hardMode = false;
   bool darkMode = true;
@@ -38,6 +48,10 @@ class GameState extends ChangeNotifier {
   Set<String> _unlocked = {};
   String _earnedDate = '';
   int _earnedToday = 0;
+  bool haptics = true;
+  bool onboarded = false;
+  int storyProgress = 0;
+  int _storyRetry = 0;
 
   /// Incremented whenever daily data changes so calendars can reload.
   int dailyRevision = 0;
@@ -64,6 +78,15 @@ class GameState extends ChangeNotifier {
   bool shareClaimed = false;
   int feverRemaining = GameConstants.feverSeconds;
 
+  // Mode-specific context for the current game.
+  int storyLevel = 0;
+  bool storyFirstClear = false;
+  int bonusEarned = 0;
+  SeasonalEvent? event;
+  int eventDay = -1;
+  CrossPuzzle? crossPuzzle;
+  int crossIndex = 0;
+
   Timer? _overlayTimer;
   Timer? _feverTimer;
   final StreamController<String> _messages = StreamController.broadcast();
@@ -75,7 +98,17 @@ class GameState extends ChangeNotifier {
   bool get isFinished => !isPlaying;
   bool get canAct => isPlaying && !revealing && answer.isNotEmpty;
   bool get hasActiveGame => answer.isNotEmpty;
-  int get maxAttempts => GameConstants.maxAttempts;
+  int get maxAttempts =>
+      mode == GameMode.secret ? secretMaxAttempts : GameConstants.maxAttempts;
+  bool get boostersAllowed => mode != GameMode.secret;
+  bool get storyFinished => storyProgress >= storyTotalLevels;
+
+  /// True between two words of a crossword chain (no results panel then).
+  bool get crossAdvancing =>
+      mode == GameMode.cross &&
+      status == GameStatus.won &&
+      crossPuzzle != null &&
+      crossIndex < crossPuzzle!.words.length - 1;
   int get wordLength => GameConstants.wordLength;
   int get currentRow => guesses.length;
 
@@ -95,6 +128,10 @@ class GameState extends ChangeNotifier {
     _unlocked = save.unlockedModes;
     _earnedDate = save.earnedDate;
     _earnedToday = save.earnedToday;
+    haptics = save.haptics;
+    onboarded = save.onboarded;
+    storyProgress = save.storyProgress;
+    _storyRetry = save.storyRetry;
     notifyListeners();
   }
 
@@ -114,6 +151,22 @@ class GameState extends ChangeNotifier {
     colorBlind = v;
     notifyListeners();
     await save.setColorBlind(v);
+  }
+
+  Future<void> setHaptics(bool v) async {
+    haptics = v;
+    notifyListeners();
+    await save.setHaptics(v);
+  }
+
+  Future<void> completeOnboarding() async {
+    onboarded = true;
+    notifyListeners();
+    await save.setOnboarded(true);
+  }
+
+  void _buzz(HapticEvent e) {
+    if (haptics) onHaptic?.call(e);
   }
 
   Future<void> setLanguage(AppLanguage v) async {
@@ -175,8 +228,10 @@ class GameState extends ChangeNotifier {
   }
 
   // ---- Mode unlocking -------------------------------------------------------
+  static const Set<GameMode> lockedModes = {GameMode.friends, GameMode.secret};
+
   bool isUnlocked(GameMode m) =>
-      m != GameMode.friends || _unlocked.contains(m.name);
+      !lockedModes.contains(m) || _unlocked.contains(m.name);
 
   bool unlockMode(GameMode m) {
     if (isUnlocked(m)) return true;
@@ -208,6 +263,16 @@ class GameState extends ChangeNotifier {
     shareClaimed = false;
     danceRow = -1;
     feverRemaining = GameConstants.feverSeconds;
+    bonusEarned = 0;
+    storyFirstClear = false;
+    if (newMode != GameMode.cross) {
+      crossPuzzle = null;
+      crossIndex = 0;
+    }
+    if (newMode != GameMode.event) {
+      event = null;
+      eventDay = -1;
+    }
   }
 
   void _resetSlots() {
@@ -302,6 +367,73 @@ class GameState extends ChangeNotifier {
     return true;
   }
 
+  // ---- Story ------------------------------------------------------------------
+  /// Plays [level] (0-based). Only levels up to [storyProgress] are open.
+  bool startStory(int level) {
+    if (level < 0 || level > storyProgress || level >= storyTotalLevels) {
+      return false;
+    }
+    final retry = level == storyProgress ? _storyRetry : 0;
+    _resetBoard(GameMode.story, storyWord(repo.words, level, retry: retry));
+    storyLevel = level;
+    notifyListeners();
+    return true;
+  }
+
+  // ---- Events -----------------------------------------------------------------
+  String _eventKey(SeasonalEvent e, int day) => 'event_${e.saveKey(day)}';
+
+  DailyStatus? eventDayStatus(SeasonalEvent e, int day) =>
+      save.loadRecord(_eventKey(e, day))?.status;
+
+  bool startEvent(SeasonalEvent e, int day) {
+    if (!e.isDoorOpen(day, _now())) return false;
+    final record = save.loadRecord(_eventKey(e, day));
+    _resetBoard(GameMode.event, record?.progress.word ?? eventWord(repo.words, e, day));
+    event = e;
+    eventDay = day;
+    if (record != null) _restore(record.progress);
+    notifyListeners();
+    return true;
+  }
+
+  // ---- Secret word --------------------------------------------------------------
+  String get _secretKey => 'secret_${dateKey(_now())}';
+
+  DailyStatus? get secretStatusToday => save.loadRecord(_secretKey)?.status;
+
+  bool startSecret() {
+    if (!isUnlocked(GameMode.secret)) return false;
+    final record = save.loadRecord(_secretKey);
+    _resetBoard(GameMode.secret,
+        record?.progress.word ?? secretWord(repo.words, _now(), GameConstants.dailyEpoch));
+    if (record != null) _restore(record.progress);
+    notifyListeners();
+    return true;
+  }
+
+  // ---- Crossword ----------------------------------------------------------------
+  bool startCross() {
+    final puzzle = buildCrossPuzzle(repo.words, _random);
+    if (puzzle == null) return false;
+    crossPuzzle = puzzle;
+    crossIndex = 0;
+    _startCrossWord();
+    notifyListeners();
+    return true;
+  }
+
+  void _startCrossWord() {
+    final puzzle = crossPuzzle!;
+    final placement = puzzle.words[crossIndex];
+    _resetBoard(GameMode.cross, placement.word);
+    final given = placement.givenIndex;
+    if (given != null) {
+      hints.add(given);
+      _resetSlots();
+    }
+  }
+
   /// Called when the player leaves the game screen.
   void leaveGame() {
     if (revealing) completeReveal();
@@ -359,6 +491,7 @@ class GameState extends ChangeNotifier {
 
   void _invalid(String message) {
     shakeSeq++;
+    _buzz(HapticEvent.invalid);
     _toast(message);
     notifyListeners();
   }
@@ -410,6 +543,7 @@ class GameState extends ChangeNotifier {
     if (isFinished) {
       _finish();
     } else {
+      _buzz(HapticEvent.reveal);
       _persist();
     }
     notifyListeners();
@@ -417,18 +551,43 @@ class GameState extends ChangeNotifier {
 
   void _finish() {
     _stopFever();
-    final counted = mode != GameMode.friends;
+    final won = status == GameStatus.won;
+    _buzz(won ? HapticEvent.win : HapticEvent.lose);
+
+    // Crossword: a solved word that isn't the last one leads to the next.
+    final puzzle = crossPuzzle;
+    if (mode == GameMode.cross &&
+        won &&
+        puzzle != null &&
+        crossIndex < puzzle.words.length - 1) {
+      danceRow = guesses.length - 1;
+      danceSeq++;
+      _overlayTimer?.cancel();
+      _overlayTimer = Timer(
+          AppDurations.danceTotal(wordLength) + AppDurations.panelFade, () {
+        if (_disposed) return;
+        crossIndex++;
+        _startCrossWord();
+        _toast(S.of(language).crossNextWord);
+        notifyListeners();
+      });
+      return;
+    }
+
+    final counted = mode != GameMode.friends && mode != GameMode.cross;
     var delay = AppDurations.panelDelay;
-    if (status == GameStatus.won) {
-      if (counted) {
-        coinsEarned = addCoins(GameConstants.winReward(guesses.length));
-        stats = stats.recordWin(guesses.length);
-      }
+    if (won) {
+      if (counted) stats = stats.recordWin(guesses.length);
+      coinsEarned = _winCoins();
       danceRow = guesses.length - 1;
       danceSeq++;
       delay += AppDurations.danceTotal(wordLength);
-    } else if (counted) {
-      stats = stats.recordLoss();
+    } else {
+      if (counted) stats = stats.recordLoss();
+      if (mode == GameMode.story && storyLevel == storyProgress) {
+        _storyRetry++;
+        save.setStoryRetry(_storyRetry);
+      }
     }
     if (counted) save.saveStats(stats);
     _persist();
@@ -438,6 +597,41 @@ class GameState extends ChangeNotifier {
       overlayVisible = true;
       notifyListeners();
     });
+  }
+
+  /// Coins for a win, including mode bonuses. Also advances story progress.
+  int _winCoins() {
+    switch (mode) {
+      case GameMode.friends:
+        return 0;
+      case GameMode.secret:
+        return addCoins(secretReward);
+      case GameMode.cross:
+        return addCoins(crossCompleteBonus);
+      case GameMode.event:
+        bonusEarned = eventDoorBonus;
+        return addCoins(GameConstants.winReward(guesses.length) + eventDoorBonus);
+      case GameMode.story:
+        if (storyLevel != storyProgress) {
+          return addCoins(GameConstants.minWinReward);
+        }
+        storyFirstClear = true;
+        storyProgress++;
+        _storyRetry = 0;
+        save.setStoryProgress(storyProgress);
+        save.setStoryRetry(0);
+        var amount = GameConstants.winReward(guesses.length);
+        if (storyPosition(storyLevel).isChapterFinale) {
+          bonusEarned = storyChapterBonus;
+          amount += storyChapterBonus;
+          _toast(S.of(language).chapterBonus(storyChapterBonus));
+        }
+        return addCoins(amount);
+      case GameMode.classic:
+      case GameMode.daily:
+      case GameMode.wordFever:
+        return addCoins(GameConstants.winReward(guesses.length));
+    }
   }
 
   void showOverlay() {
@@ -454,7 +648,7 @@ class GameState extends ChangeNotifier {
   bool get canSkip => mode == GameMode.classic || mode == GameMode.wordFever;
 
   BoosterResult useHint() {
-    if (!canAct) return BoosterResult.unavailable;
+    if (!canAct || !boostersAllowed) return BoosterResult.unavailable;
     final known = <int>{
       for (final row in results)
         for (final r in row)
@@ -481,7 +675,7 @@ class GameState extends ChangeNotifier {
   }
 
   BoosterResult useDart() {
-    if (!canAct) return BoosterResult.unavailable;
+    if (!canAct || !boostersAllowed) return BoosterResult.unavailable;
     final typed = [
       for (var i = 0; i < wordLength; i++)
         if (slots[i] != null && !hints.contains(i)) i,
@@ -551,14 +745,17 @@ class GameState extends ChangeNotifier {
     final lines = [
       for (final row in results) row.map((r) => emoji(r.state)).join(),
     ];
-    final tag = language == AppLanguage.english ? 'Wordle EN' : 'Wordle TR';
-    final hashtag = language == AppLanguage.english ? '#WordleEN' : '#WordleTR';
+    final app = S.of(language).appTitle;
+    final tag = '$app · ${S.of(language).modeTitle(mode)}';
+    final hashtag = '#${app.replaceAll(' ', '')}';
     return '$tag $attempts/$maxAttempts\n\n${lines.join('\n')}\n$hashtag';
   }
 
   /// Grants the share bonus once per game. Returns coins granted.
   int claimShareBonus() {
     if (shareClaimed || isPlaying || mode == GameMode.friends) return 0;
+    if (mode == GameMode.cross && crossPuzzle != null &&
+        crossIndex < crossPuzzle!.words.length - 1) return 0;
     shareClaimed = true;
     final granted = addCoins(GameConstants.shareBonusCoins);
     coinsEarned += granted;
@@ -643,10 +840,38 @@ class GameState extends ChangeNotifier {
           if (!_disposed) notifyListeners();
         });
         break;
+      case GameMode.event:
+      case GameMode.secret:
+        final e = event;
+        final String key;
+        if (mode == GameMode.event) {
+          if (e == null || eventDay < 0) return;
+          key = _eventKey(e, eventDay);
+        } else {
+          key = _secretKey;
+        }
+        final s = _recordStatus();
+        if (s == null) return;
+        save
+            .saveRecord(key, DailyData(date: key, status: s, progress: _buildProgress()))
+            .then((_) {
+          dailyRevision++;
+          if (!_disposed) notifyListeners();
+        });
+        break;
       case GameMode.wordFever:
       case GameMode.friends:
+      case GameMode.story:
+      case GameMode.cross:
         break;
     }
+  }
+
+  DailyStatus? _recordStatus() {
+    if (status == GameStatus.won) return DailyStatus.completed;
+    if (status == GameStatus.lost) return DailyStatus.lost;
+    if (guesses.isNotEmpty || hints.isNotEmpty) return DailyStatus.hasProgress;
+    return null;
   }
 
   @override
